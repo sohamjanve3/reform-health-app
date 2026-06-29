@@ -1,0 +1,138 @@
+// Personal health & transformation platform — data model (SQLite, single-user).
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+/// The single user's profile + goals. One row (id = 1).
+model Profile {
+  id             Int      @id @default(autoincrement())
+  name           String   @default("")
+  sex            String // "male" | "female"
+  age            Int
+  heightCm       Float
+  startWeightKg  Float
+  targetWeightKg Float
+  activityLevel  String // sedentary|light|moderate|active|very_active
+  goal           String   @default("fat_loss_retain_muscle")
+  dietPrefs      String   @default("veg,egg,chicken") // csv of veg|egg|chicken|fish|vegan
+  equipment      String   @default("full_gym")
+  programType    String   @default("upper_lower_4")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+/// Pluggable LLM settings. One row (id = 1). Key stays server-side only.
+model Settings {
+  id          Int      @id @default(autoincrement())
+  llmProvider String   @default("anthropic") // anthropic|openai|google
+  llmModel    String   @default("claude-opus-4-8")
+  llmApiKey   String   @default("")
+  updatedAt   DateTime @updatedAt
+}
+
+/// One row per calendar day for wellbeing metrics.
+model DailyLog {
+  id         Int      @id @default(autoincrement())
+  date       String   @unique // YYYY-MM-DD
+  weightKg   Float?
+  sleepHours Float?
+  energy     Int? // 1-5 (5 = great)
+  burnout    Int? // 1-5 (5 = very burnt out)
+  mood       Int? // 1-5
+  steps      Int?
+  waterMl    Int?
+  notes      String   @default("")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+/// Free-text meals, optionally enriched with estimated macros.
+model MealEntry {
+  id          Int      @id @default(autoincrement())
+  date        String // YYYY-MM-DD
+  mealType    String // breakfast|lunch|dinner|snack
+  description String
+  kcal        Float?
+  proteinG    Float?
+  carbG       Float?
+  fatG        Float?
+  fiberG      Float?
+  estimated   Boolean  @default(false) // macros filled by AI
+  createdAt   DateTime @default(now())
+
+  @@index([date])
+}
+
+/// A logged training session, tied to a seeded program day.
+model WorkoutSession {
+  id           Int           @id @default(autoincrement())
+  date         String // YYYY-MM-DD
+  programDayKey String? // e.g. "upper_a"
+  title        String        @default("")
+  notes        String        @default("")
+  durationMin  Int?
+  completed    Boolean       @default(false)
+  createdAt    DateTime      @default(now())
+  sets         ExerciseSet[]
+
+  @@index([date])
+}
+
+model ExerciseSet {
+  id        Int            @id @default(autoincrement())
+  sessionId Int
+  exercise  String
+  setNumber Int
+  targetReps String?       // e.g. "6-8"
+  reps      Int?
+  weightKg  Float?
+  rpe       Float?
+  done      Boolean        @default(false)
+  session   WorkoutSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+}
+
+/// Body measurements — waist is the belly-fat KPI.
+model BodyMetric {
+  id         Int    @id @default(autoincrement())
+  date       String @unique // YYYY-MM-DD
+  waistCm    Float?
+  hipsCm     Float?
+  chestCm    Float?
+  armCm      Float?
+  thighCm    Float?
+  bodyFatPct Float?
+}
+
+/// AI-generated weekly review + computed adherence stats.
+model WeeklyReview {
+  id        Int      @id @default(autoincrement())
+  weekStart String   @unique // YYYY-MM-DD (Monday)
+  summary   String
+  stats     String // JSON blob of computed metrics
+  createdAt DateTime @default(now())
+}
+
+/// Motivation: earned badges / milestones.
+model Achievement {
+  id          Int      @id @default(autoincrement())
+  key         String   @unique
+  title       String
+  description String
+  icon        String   @default("trophy")
+  earnedAt    DateTime @default(now())
+}
+
+/// Progress photos for before/after comparison.
+model ProgressPhoto {
+  id        Int      @id @default(autoincrement())
+  date      String // YYYY-MM-DD
+  dataUrl   String // stored as data URL (local single-user app)
+  weightKg  Float?
+  note      String   @default("")
+  createdAt DateTime @default(now())
+}
